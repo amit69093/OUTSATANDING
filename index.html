@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Outstanding - Party Entry</title>
+<style>
+  body { font-family: Arial,sans-serif; margin:20px; background:#f5f5f5; }
+  .container { max-width:1200px; margin:0 auto; background:white; padding:20px; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,0.1);}
+  h2{text-align:center; color:#333; margin-bottom:30px;}
+  .data-status {background:#d4edda; border:1px solid #c3e6cb; border-radius:8px; padding:15px; margin-bottom:20px; text-align:center;}
+  .data-status.warning {background:#fff3cd; border-color:#ffeaa7; color:#856404;}
+  .form-section {background:#f8f9fa; padding:20px; border-radius:8px; margin-bottom:20px;}
+  .form-row{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:15px;}
+  input, select, button, textarea {padding:10px; border:1px solid #ddd; border-radius:4px; font-size:14px;}
+  input, select {flex:1; min-width:150px;}
+  button {background:#007bff; color:white; border:none; cursor:pointer; padding:10px 20px;}
+  button:hover {background:#0056b3;}
+  .btn-success {background:#28a745;}
+  .btn-danger {background:#dc3545;}
+  .btn-warning {background:#ffc107; color:#000;}
+  .btn-secondary {background:#6c757d;}
+  table {width:100%; border-collapse:collapse; margin:20px 0;}
+  table, th, td {border:1px solid #ddd;}
+  th, td {padding:12px; text-align:center;}
+  th {background:#007bff; color:white;}
+  tbody tr:nth-child(even) {background:#f8f9fa;}
+  tbody tr:hover {background:#e9ecef;}
+  tfoot {background:#e9ecef; font-weight:bold;}
+  .notes-form {background:#e3f2fd; padding:20px; border-radius:8px; margin:20px 0; display:none;}
+  .filters {background:#fff3cd; padding:15px; border-radius:8px; margin:20px 0;}
+  .image-preview {display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+  .image-item {border:1px solid #ddd; padding:10px; border-radius:4px; text-align:center;}
+  .image-item img {width:80px; height:80px; object-fit:cover;}
+  .export-buttons {text-align:center; margin:20px 0;}
+  .export-buttons button {margin:5px;}
+  .auto-save-section {background:#e8f4f8; border:1px solid #bee5eb; border-radius:8px; padding:15px; margin-bottom:20px;}
+  .backup-section {background:#f8d7da; border:1px solid #f5c6cb; border-radius:8px; padding:15px; margin:20px 0;}
+</style>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+
+<!-- PDF & Excel -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- Include Quill CSS & JS -->
+
+<link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+<script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+
+</head>
+<body>
+<div class="container">
+  <h2>Outstanding - Party Entry System</h2>
+  <div id="dataStatus" class="data-status warning">
+    <strong>⚠️ Data Persistence Notice:</strong> Data is temporary in browser. Use Export JSON or Firebase sync to save permanently.
+    <br><strong>Entries loaded:</strong> <span id="entryCount">0</span>
+  </div>
+
+  <!-- Auto-Save Section -->
+  <div class="auto-save-section">
+    <h3>📦 Data Management</h3>
+    <div class="form-row">
+      <button onclick="autoExportJSON()" class="btn-success">💾 Quick Backup (JSON)</button>
+      <button onclick="document.getElementById('autoImportFile').click()" class="btn-warning">📂 Quick Restore (JSON)</button>
+      <button onclick="clearAllData()" class="btn-danger">🗑️ Clear All Data</button>
+      <button onclick="syncAllToFirebase()" class="btn-success">☁️ Sync to Firebase</button>
+      <button onclick="loadAllFromFirebase()" class="btn-warning">☁️ Load from Firebase</button>
+    </div>
+    <input type="file" id="autoImportFile" style="display:none" accept=".json" onchange="autoImportFromJSON(event)" />
+  </div>
+
+  <!-- Entry Form -->
+  <div class="form-section">
+    <h3>Add New Entry</h3>
+    <div class="form-row">
+      <input type="text" id="partyName" placeholder="Party Name" required />
+      <input type="number" id="josonCash" placeholder="Joson Cash" step="0.01" required />
+      <input type="number" id="josonBill" placeholder="Joson Billing" step="0.01" required />
+    </div>
+    <div class="form-row">
+      <input type="number" id="kbCash" placeholder="KB Cash" step="0.01" required />
+      <input type="number" id="kbBill" placeholder="KB Billing" step="0.01" required />
+      <input type="date" id="entryDate" required />
+    </div>
+    <div class="form-row">
+      <select id="teamName" required>
+        <option value="">Select Team</option>
+        <option value="Inder Bhai">Inder Bhai</option>
+        <option value="Arif Bhai">Arif Bhai</option>
+        <option value="Perwej Bhai">Perwej Bhai</option>
+        <option value="KundanSir">Kundan Sir</option>
+        <option value="Other">Other</option>
+      </select>
+      <button onclick="addEntry()" id="addBtn">Add Entry</button>
+    </div>
+  </div>
+
+  <!-- Notes Form -->
+  
+  <div id="notesForm" class="notes-form">
+  
+    <h3>Notes</h3>
+	
+    <input type="hidden" id="notesIndex" />
+	
+	<div class="form-row">
+    <input type="text" id="notesPartyName" readonly style="background:#f5f5f5; width:100%;" />
+  </div>
+  <div class="form-row">
+    <div id="editor" style="height:200px; background:white;"></div>
+  </div>
+  <div class="form-row">
+    <input type="file" id="imageInput" accept="image/*" multiple />
+    <button onclick="previewImages()">Preview Images</button>
+  </div>
+  
+    <div id="imagePreview" class="image-preview"></div>
+    <div class="form-row">
+      <button onclick="saveNotes()" class="btn-success">Save Notes</button>
+      <button onclick="saveNotesFirebase()" class="btn-warning">Save to Firebase</button>
+      <button onclick="closeNotesForm()" class="btn-secondary">Cancel</button>
+      <button onclick="deleteNotes()" class="btn-danger">Delete All Notes</button>
+      <button onclick="downloadNotesPDF()" class="btn-success">📄 Notes PDF</button>
+      <button onclick="downloadNotesExcel()" class="btn-warning">📊 Notes Excel</button>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <h3>Filters</h3>
+    <div class="form-row">
+      <select id="teamFilter" onchange="applyFilters()">
+        <option value="">All Teams</option>
+        <option value="Inder Bhai">Inder Bhai</option>
+        <option value="Arif Bhai">Arif Bhai</option>
+        <option value="Perwej Bhai">Perwej Bhai</option>
+        <option value="KundanSir">Kundan Sir</option>
+        <option value="Other">Other</option>
+      </select>
+      <input type="date" id="fromDate" onchange="applyFilters()" placeholder="From Date" />
+      <input type="date" id="toDate" onchange="applyFilters()" placeholder="To Date" />
+      <input type="text" id="searchBox" placeholder="Search party name..." oninput="applyFilters()" />
+      <button onclick="resetFilters()">Reset</button>
+    </div>
+  </div>
+
+  <!-- Data Table -->
+  <table id="dataTable">
+    <thead>
+      <tr>
+        <th>Party Name</th>
+        <th>Joson Cash</th>
+        <th>Joson Billing</th>
+        <th>KB Cash</th>
+        <th>KB Billing</th>
+        <th>Total</th>
+        <th>Team</th>
+        <th>Date</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+    <tfoot>
+      <tr>
+        <th>Total</th>
+        <th id="totalJosonCash">0</th>
+        <th id="totalJosonBill">0</th>
+        <th id="totalKBCash">0</th>
+        <th id="totalKBBill">0</th>
+        <th id="totalAll">0</th>
+        <th colspan="3"></th>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div id="resultCount" style="text-align:center; font-weight:bold; margin:10px 0;"></div>
+
+  <!-- Export Buttons -->
+  <div class="export-buttons">
+    <button onclick="downloadPDF()" class="btn-success">📄 Download PDF</button>
+    <button onclick="downloadExcel()" class="btn-warning">📊 Download Excel</button>
+    <button onclick="exportToJSON()">💾 Export JSON</button>
+    <button onclick="document.getElementById('importFile').click()">📂 Import JSON</button>
+    <input type="file" id="importFile" style="display:none" accept=".json" onchange="importFromJSON(event)" />
+  </div>
+</div>
+
+<script>
+// ===== Firebase Setup =====
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "SENDER_ID",
+  appId: "APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const storage = firebase.storage();
+
+// ===== Global Data =====
+var allData=[]; var filteredData=[]; var editIndex=-1; var selectedIndex=null;
+
+
+// Initialize Quill
+
+var quill = new Quill('#editor', {
+  theme: 'snow',
+  modules: { 
+    toolbar: [
+      ['bold','italic','underline'],
+      [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+      ['link','image']
+    ] 
+  }
+});
+
+
+// ===== LocalStorage =====
+function saveToLocal(){ localStorage.setItem("party_entries",JSON.stringify(allData)); }
+function loadFromLocal(){ var data=localStorage.getItem("party_entries"); if(data) allData=JSON.parse(data); }
+
+// ===== Entry Count =====
+function updateEntryCount(){ document.getElementById('entryCount').textContent=allData.length; }
+
+// ===== Add/Edit Entry =====
+function addEntry(){
+  var partyName=document.getElementById('partyName').value.trim();
+  var josonCash=parseFloat(document.getElementById('josonCash').value)||0;
+  var josonBill=parseFloat(document.getElementById('josonBill').value)||0;
+  var kbCash=parseFloat(document.getElementById('kbCash').value)||0;
+  var kbBill=parseFloat(document.getElementById('kbBill').value)||0;
+  var teamName=document.getElementById('teamName').value;
+  var entryDate=document.getElementById('entryDate').value;
+  if(!partyName||!teamName||!entryDate){ alert('Please fill all required fields!'); return; }
+  var entry={partyName,josonCash,josonBill,kbCash,kbBill,teamName,entryDate,notes:editIndex>=0?allData[editIndex].notes:"",images:editIndex>=0?allData[editIndex].images:[] };
+  if(editIndex>=0){ allData[editIndex]=entry; editIndex=-1; document.getElementById('addBtn').innerText='Add Entry'; alert('Entry updated!'); }
+  else{ allData.push(entry); alert('Entry added!'); }
+  saveToLocal(); updateEntryCount(); clearForm(); applyFilters();
+}
+function clearForm(){
+  document.getElementById('partyName').value='';
+  document.getElementById('josonCash').value='';
+  document.getElementById('josonBill').value='';
+  document.getElementById('kbCash').value='';
+  document.getElementById('kbBill').value='';
+  document.getElementById('teamName').value='';
+  document.getElementById('entryDate').value=new Date().toISOString().substr(0,10);
+}
+function editEntry(index){
+  var entry=allData[index];
+  document.getElementById('partyName').value=entry.partyName;
+  document.getElementById('josonCash').value=entry.josonCash;
+  document.getElementById('josonBill').value=entry.josonBill;
+  document.getElementById('kbCash').value=entry.kbCash;
+  document.getElementById('kbBill').value=entry.kbBill;
+  document.getElementById('teamName').value=entry.teamName;
+  document.getElementById('entryDate').value=entry.entryDate;
+  editIndex=index;
+  document.getElementById('addBtn').innerText='Update Entry';
+  document.querySelector('.form-section').scrollIntoView({behavior:'smooth'});
+  alert('Entry loaded for editing.');
+}
+function deleteEntry(index){ if(confirm('Delete this entry?')){ allData.splice(index,1); saveToLocal(); updateEntryCount(); applyFilters(); alert('Deleted!'); } }
+
+// ===== Notes & Images =====
+function openNotesForm(index){
+  selectedIndex = index;
+  var entry = allData[index];
+  quill.root.innerHTML = entry.notes || ''; // load existing notes
+  document.getElementById('notesForm').style.display = 'block';
+  document.getElementById('notesForm').scrollIntoView({behavior:'smooth'});
+}
+
+function closeNotesForm(){ document.getElementById('notesForm').style.display='none'; document.getElementById('notesText').value=''; document.getElementById('notesText').readOnly=false; document.getElementById('imagePreview').innerHTML=''; document.getElementById('imageInput').value=''; selectedIndex=null; }
+
+// Save notes
+function saveNotes(){
+  if(selectedIndex !== null){
+    allData[selectedIndex].notes = quill.root.innerHTML; // save HTML content
+    saveToLocal();
+    alert('Notes saved!');
+    applyFilters();
+    closeNotesForm();
+  }
+}
+
+function deleteNotes(){ if(selectedIndex!==null && confirm('Delete all notes and images?')){ allData[selectedIndex].notes=''; allData[selectedIndex].images=[]; saveToLocal(); alert('Deleted!'); applyFilters(); closeNotesForm(); } }
+
+// ===== Image Handling =====
+  document.getElementById('imageInput').addEventListener('change', function(e){
+    var files = e.target.files;
+    if(selectedIndex===null || !files.length) return;
+    if(!allData[selectedIndex].images) allData[selectedIndex].images=[];
+    for(var i=0;i<files.length;i++){
+      let file = files[i];
+      if(file.size>2*1024*1024){ alert('File <2MB'); continue; }
+      var reader = new FileReader();
+      reader.onload = function(event){
+        allData[selectedIndex].images.push(event.target.result);
+        showImages();
+      };
+      reader.readAsDataURL(file);
+    }
+  });
+
+  function previewImages(){
+    showImages();
+  }
+
+
+function showImages(){
+    if(selectedIndex===null) return;
+    var images = allData[selectedIndex].images || [];
+    var preview = document.getElementById('imagePreview');
+    preview.innerHTML = '';
+    for(let i=0; i<images.length; i++){
+      var div = document.createElement('div');
+      div.className = 'image-item';
+	  
+
+    // Image
+      var img = document.createElement('img');
+      img.src = images[i];
+      img.style.cursor = 'pointer';
+      img.onclick = (function(src){
+        return function(){
+          var w = window.open();
+          w.document.write('<img src="'+src+'" style="width:100%">');
+        };
+      })(images[i]);
+
+    // Download Button
+      var downloadBtn = document.createElement('button');
+      downloadBtn.innerText = 'Download';
+      downloadBtn.style.display = 'block';
+      downloadBtn.onclick = (function(src){
+        return function(){
+          var link = document.createElement('a');
+          link.href = src;
+          link.download = 'image_'+(i+1)+'.png';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        };
+      })(images[i]);
+	  
+	  
+      // Delete Button
+      var deleteBtn = document.createElement('button');
+      deleteBtn.innerText = 'Delete';
+      deleteBtn.style.display = 'block';
+      deleteBtn.onclick = (function(index){
+        return function(){
+          allData[selectedIndex].images.splice(index,1);
+          showImages();
+        }
+      })(i);
+
+      div.appendChild(img);
+      div.appendChild(downloadBtn);
+      div.appendChild(deleteBtn);
+      preview.appendChild(div);
+    }
+  }
+
+ // ===== Firebase Notes Save =====
+  async function saveNotesFirebase(){
+    if(selectedIndex!==null){
+      let entry = allData[selectedIndex];
+      let docRef = db.collection('party_entries').doc(entry.partyName+'_'+entry.entryDate);
+      entry.notes = quill.root.innerHTML;
+      await docRef.set(entry, {merge:true});
+      alert('Notes saved to Firebase!');
+    }
+  }
+  
+// ===== Filters & Table =====
+function applyFilters(){ var team=document.getElementById('teamFilter').value; var from=document.getElementById('fromDate').value; var to=document.getElementById('toDate').value; var search=document.getElementById('searchBox').value.toLowerCase(); filteredData=allData.filter(entry=>{ var matchTeam=!team||entry.teamName===team; var matchDate=(!from||entry.entryDate>=from)&&(!to||entry.entryDate<=to); var matchSearch=!search||entry.partyName.toLowerCase().includes(search); return matchTeam&&matchDate&&matchSearch; }); renderTable(); }
+function resetFilters(){ document.getElementById('teamFilter').value=''; document.getElementById('fromDate').value=''; document.getElementById('toDate').value=''; document.getElementById('searchBox').value=''; applyFilters(); }
+function renderTable(){ var tbody=document.getElementById('tableBody'); tbody.innerHTML=''; var totalJosonCash=0,totalJosonBill=0,totalKBCash=0,totalKBBill=0,totalAll=0; filteredData.forEach((entry,i)=>{ var row=document.createElement('tr'); row.innerHTML=`<td>${entry.partyName}</td><td>${entry.josonCash.toFixed(2)}</td><td>${entry.josonBill.toFixed(2)}</td><td>${entry.kbCash.toFixed(2)}</td><td>${entry.kbBill.toFixed(2)}</td><td>${(entry.josonCash+entry.josonBill+entry.kbCash+entry.kbBill).toFixed(2)}</td><td>${entry.teamName}</td><td>${entry.entryDate}</td><td><button onclick="editEntry(${allData.indexOf(entry)})">Edit</button> <button onclick="deleteEntry(${allData.indexOf(entry)})">Delete</button> <button onclick="openNotesForm(${allData.indexOf(entry)})">Notes</button></td>`; tbody.appendChild(row); totalJosonCash+=entry.josonCash; totalJosonBill+=entry.josonBill; totalKBCash+=entry.kbCash; totalKBBill+=entry.kbBill; totalAll+=entry.josonCash+entry.josonBill+entry.kbCash+entry.kbBill; }); document.getElementById('totalJosonCash').innerText=totalJosonCash.toFixed(2); document.getElementById('totalJosonBill').innerText=totalJosonBill.toFixed(2); document.getElementById('totalKBCash').innerText=totalKBCash.toFixed(2); document.getElementById('totalKBBill').innerText=totalKBBill.toFixed(2); document.getElementById('totalAll').innerText=totalAll.toFixed(2); document.getElementById('resultCount').innerText=`Showing ${filteredData.length} of ${allData.length} entries`; }
+
+// ===== PDF & Excel =====
+function downloadPDF(){ const { jsPDF } = window.jspdf; var doc=new jsPDF(); doc.setFontSize(16); doc.text("Outstanding - Party Entries",14,20); var rows=filteredData.map(entry=>[entry.partyName,entry.josonCash.toFixed(2),entry.josonBill.toFixed(2),entry.kbCash.toFixed(2),entry.kbBill.toFixed(2),(entry.josonCash+entry.josonBill+entry.kbCash+entry.kbBill).toFixed(2),entry.teamName,entry.entryDate]); doc.autoTable({head:[['Party Name','Joson Cash','Joson Billing','KB Cash','KB Billing','Total','Team','Date']],body:rows,startY:30}); doc.save('party_entries.pdf'); }
+function downloadExcel(){ var wb=XLSX.utils.book_new(); var ws_data=[['Party Name','Joson Cash','Joson Billing','KB Cash','KB Billing','Total','Team','Date']]; filteredData.forEach(entry=>{ ws_data.push([entry.partyName,entry.josonCash,entry.josonBill,entry.kbCash,entry.kbBill,entry.josonCash+entry.josonBill+entry.kbCash+entry.kbBill,entry.teamName,entry.entryDate]); }); var ws=XLSX.utils.aoa_to_sheet(ws_data); XLSX.utils.book_append_sheet(wb,ws,"Party Entries"); XLSX.writeFile(wb,"party_entries.xlsx"); }
+function downloadNotesPDF(){ if(selectedIndex===null)return alert('No entry selected!'); const { jsPDF } = window.jspdf; var doc=new jsPDF(); var entry=allData[selectedIndex]; doc.setFontSize(16); doc.text("Notes - "+entry.partyName,14,20); doc.setFontSize(12); doc.text(entry.notes||"No notes",14,30); var yOffset=40; entry.images.forEach(img=>{ doc.addImage(img,'JPEG',14,yOffset,50,50); yOffset+=55; }); doc.save(entry.partyName+'_notes.pdf'); }
+function downloadNotesExcel(){ if(selectedIndex===null)return alert('No entry selected!'); var entry=allData[selectedIndex]; var wb=XLSX.utils.book_new(); var ws_data=[['Party Name','Notes']]; ws_data.push([entry.partyName,entry.notes||""]); var ws=XLSX.utils.aoa_to_sheet(ws_data); XLSX.utils.book_append_sheet(wb,ws,"Notes"); XLSX.writeFile(wb,entry.partyName+'_notes.xlsx'); }
+
+// ===== JSON Export/Import =====
+function exportToJSON(){ var dataStr="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(allData)); var dlAnchor=document.createElement('a'); dlAnchor.setAttribute("href",dataStr); dlAnchor.setAttribute("download","party_entries.json"); dlAnchor.click(); }
+function importFromJSON(e){ var file=e.target.files[0]; if(!file) return; var reader=new FileReader(); reader.onload=function(event){ allData=JSON.parse(event.target.result); saveToLocal(); updateEntryCount(); applyFilters(); alert('Imported!'); }; reader.readAsText(file); }
+
+// Quick Auto Backup/Restore
+function autoExportJSON(){ exportToJSON(); }
+function autoImportFromJSON(e){ importFromJSON(e); }
+
+// Clear All
+function clearAllData(){ if(confirm('Clear all entries permanently?')){ allData=[]; saveToLocal(); updateEntryCount(); applyFilters(); alert('Cleared all data!'); } }
+
+// ===== Firebase Sync =====
+function syncAllToFirebase(){ allData.forEach(entry=>{ db.collection("party_entries").doc(entry.partyName+"_"+entry.entryDate).set(entry); }); alert('Synced to Firebase!'); }
+function loadAllFromFirebase(){ db.collection("party_entries").get().then(snapshot=>{ allData=[]; snapshot.forEach(doc=>{ allData.push(doc.data()); }); saveToLocal(); updateEntryCount(); applyFilters(); alert('Loaded from Firebase!'); }); }
+
+// ===== Initialize =====
+loadFromLocal(); updateEntryCount(); applyFilters();
+</script>
+</body>
+</html>
